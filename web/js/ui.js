@@ -65,7 +65,7 @@
       if (an) { an.getFloatTimeDomainData(data); for (let i = 0; i < data.length; i += 2) peak = Math.max(peak, Math.abs(data[i])); }
       const w = Math.min(1, peak) * 82;
       const grad = g.createLinearGradient(4, 0, 86, 0); grad.addColorStop(0, "#22c55e"); grad.addColorStop(0.75, "#facc15"); grad.addColorStop(1, "#ef4444");
-      g.fillStyle = "#163945"; g.fillRect(4, 10, 82, 6);
+      g.fillStyle = "#121223"; g.fillRect(4, 10, 82, 6);
       g.fillStyle = grad; g.fillRect(4, 10, w, 6);
       requestAnimationFrame(draw);
     };
@@ -460,7 +460,7 @@
       <section class="sfx-main"><div class="sfx-wave"><canvas id="sfxCv"></canvas></div>
         <div class="sfx-actions"><button class="btn primary big" data-sx="play"><i class="i i-play"></i>Ouvir</button><button class="btn" data-sx="vary"><i class="i i-dices"></i>Outra variação</button>
           <button class="btn" data-sx="mutate"><i class="i i-shuffle"></i>Mudar um pouco</button><button class="btn" data-sx="random"><i class="i i-wand-sparkles"></i>Surpresa</button>
-          <div class="grow"></div><button class="btn" data-sx="media" ${hubLib ? "" : "hidden"} title="Salva o efeito e ele aparece na Mídia da Central (a Película usa direto)"><i class="i i-library"></i>Salvar na Mídia</button><button class="btn" data-sx="wav"><i class="i i-download"></i>Salvar WAV</button><button class="btn" data-sx="song"><i class="i i-music-4"></i>Colocar na música</button></div>
+          <div class="grow"></div><button class="btn" data-sx="media" ${hubLib ? "" : "hidden"} title="Salva o efeito e ele aparece na Mídia da Central (o Vídeo usa direto)"><i class="i i-library"></i>Salvar na Mídia</button><button class="btn" data-sx="wav"><i class="i i-download"></i>Salvar WAV</button><button class="btn" data-sx="song"><i class="i i-music-4"></i>Colocar na música</button></div>
         <details class="more" open><summary>Parâmetros</summary><div class="sfx-params" id="sfxParams"></div></details></section>
       <aside class="sfx-side"><h3>Feitos agora</h3><div id="sfxHist"></div><p class="hint">Espaço toca o som. Cada clique em <b>Outra variação</b> sorteia um som novo do mesmo modelo.</p></aside>`;
     renderSfxParams(); drawSfx(); renderSfxHist();
@@ -551,7 +551,7 @@
       $("#xBar").style.width = "95%";
       const name = (S.song.name || "musica").replace(/[\\/:*?"<>|]/g, "_");
       const r = await call("export", { bytes, path: path || (dir ? `${dir}\\${name}.${format}` : null), suggested: `${name}.${format}`, ext: format,
-        meta: { title: S.song.name || name, sub: what === "loop" ? "Loop do Maestro" : "Música do Maestro", duration: buf.duration } });
+        meta: { title: S.song.name || name, sub: what === "loop" ? "Loop do Estúdio" : "Música do Estúdio", duration: buf.duration } });
       closeModal();
       if (r) PS.toast(`Exportado: ${r.name} (${fmt(r.size / 1048576, 1)} MB, ${PS.timeText(buf.duration)})`, "ok", { label: "Mostrar", run: () => call("show-item", r.path) });
       return r && { ...r, duration: buf.duration };

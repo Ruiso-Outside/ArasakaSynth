@@ -117,7 +117,7 @@
       g.clearRect(0, 0, W, H);
       for (let m = view.hi; m >= view.lo; m--) {
         const inS = scale.length && scale.includes(((m - sc.root) % 12 + 12) % 12);
-        g.fillStyle = PS.isBlack(m) ? "#0c252f" : "#0f2d38"; if (inS) g.fillStyle = PS.isBlack(m) ? "#0f1f16" : "#13261b";
+        g.fillStyle = PS.isBlack(m) ? "#0c0c1a" : "#121223"; if (inS) g.fillStyle = PS.isBlack(m) ? "#0f1f16" : "#13261b";
         g.fillRect(0, yOf(m), W, view.rowH);
         g.fillStyle = m % 12 === 0 ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.035)"; g.fillRect(0, yOf(m) + view.rowH - 1, W, 1);
       }
@@ -242,7 +242,7 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext("2d");
     const drawWave = () => {
-      g.clearRect(0, 0, W, H); g.fillStyle = "#091d26"; g.fillRect(0, 0, W, H);
+      g.clearRect(0, 0, W, H); g.fillStyle = "#0a0a15"; g.fillRect(0, 0, W, H);
       if (!buf) return;
       const d = buf.getChannelData(0);
       const a = (c.offset || 0) / dur * W, b = ((c.offset || 0) + (c.dur ?? dur - (c.offset || 0))) / dur * W;

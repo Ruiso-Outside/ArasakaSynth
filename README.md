@@ -1,4 +1,4 @@
-# Maestro
+# Estúdio
 
 > Antes chamado **Piphin Som**. Os arquivos, pastas e dados continuam com o nome antigo.
 
@@ -13,14 +13,14 @@ Estúdio de música e efeitos sonoros, módulo da [Central](https://github.com/R
 - **Mixagem e efeitos** por faixa: volume, pan, reverb, eco sincronizado, distorção, filtros, EQ de 3 bandas e compressor; limitador final sem distorção
 - **Efeitos sonoros**: gerador com 20 modelos (moeda, pulo, laser, explosão, power-up, sirene, magia, chuva...), variações, "surpresa" e mais de 20 parâmetros
 - **Exportação** MP3, WAV, M4A (AAC) e OGG (Opus); projetos `.psom`
-- **IA**: com o Oráculo, a IA compõe (faixas, acordes, batidas, notas), ajusta a mixagem, cria efeitos sonoros e exporta
+- **IA**: com a IA local, a IA compõe (faixas, acordes, batidas, notas), ajusta a mixagem, cria efeitos sonoros e exporta
 
 ## Mídia do Hub
 Com a Central 1.7.0 ou mais novo:
-- Músicas exportadas e efeitos sonoros entram na **Mídia** do Hub; a Película usa direto.
+- Músicas exportadas e efeitos sonoros entram na **Mídia** do Hub; o Vídeo usa direto.
 - Em Efeitos sonoros, **Salvar na Mídia** guarda o efeito em Música\Piphin Som\efeitos sem perguntar onde.
-- **Importar da Mídia** (menu Arquivo ou na faixa de áudio): músicas baixadas na Serenata e áudios dos outros módulos.
-- **Abrir no Maestro** em outro módulo: o áudio entra na música aberta.
+- **Importar da Mídia** (menu Arquivo ou na faixa de áudio): músicas baixadas no Músicas e áudios dos outros módulos.
+- **Abrir no Estúdio** em outro módulo: o áudio entra na música aberta.
 
 ## Créditos
 
