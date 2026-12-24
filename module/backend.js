@@ -5,6 +5,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readJson, writeJson, writeFile } = require("./safe-file");
 
 // Pastas do usuário: no Linux seguem o idioma do sistema (~/Imagens, ~/Músicas...) pelo user-dirs.dirs.
 // Se a pasta em inglês já existe (sistema em inglês ou dados de antes), continua nela.
@@ -29,13 +30,12 @@ exports.activate = (ctx) => {
   const SAMPLES = path.join(ctx.dataDir, "amostras");
   const RECENT_FILE = path.join(ctx.dataDir, "recent.json");
   const PREFS_FILE = path.join(ctx.dataDir, "prefs.json");
-  const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
   let recent = readJson(RECENT_FILE, []);
   const musicDir = () => path.join(userDir("Music"), "Piphin Som");
   const freshPath = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${name} (${i}).${ext}`); return f; };
   const remember = (file) => {
     recent = [file, ...recent.filter((f) => f.toLowerCase() !== file.toLowerCase())].slice(0, 12);
-    try { fs.writeFileSync(RECENT_FILE, JSON.stringify(recent, null, 1)); } catch { /* sem disco */ }
+    try { writeJson(RECENT_FILE, recent, 1); } catch { /* sem disco */ }
   };
   const readAudio = (file) => {
     const st = fs.statSync(file);
@@ -79,7 +79,7 @@ exports.activate = (ctx) => {
       file = await ctx.host.saveDialog({ title: "Salvar projeto", defaultPath: path.join(musicDir(), suggested || "musica.psom"), filters: [{ name: "Projeto do Estúdio", extensions: ["psom"] }] });
       if (!file) return null;
     }
-    fs.writeFileSync(file, text);
+    writeFile(file, text);
     remember(file);
     return { path: file, name: path.basename(file) };
   });
@@ -151,7 +151,7 @@ exports.activate = (ctx) => {
   ctx.handle("music-dir", () => musicDir());
   ctx.handle("prefs", (patch) => {
     let prefs = readJson(PREFS_FILE, {});
-    if (patch) { prefs = { ...prefs, ...patch }; fs.writeFileSync(PREFS_FILE, JSON.stringify(prefs, null, 1)); }
+    if (patch) { prefs = { ...prefs, ...patch }; writeJson(PREFS_FILE, prefs, 1); }
     return prefs;
   });
 
