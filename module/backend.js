@@ -32,6 +32,7 @@ exports.activate = (ctx) => {
   const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
   let recent = readJson(RECENT_FILE, []);
   const musicDir = () => path.join(userDir("Music"), "Piphin Som");
+  const freshPath = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${name} (${i}).${ext}`); return f; };
   const remember = (file) => {
     recent = [file, ...recent.filter((f) => f.toLowerCase() !== file.toLowerCase())].slice(0, 12);
     try { fs.writeFileSync(RECENT_FILE, JSON.stringify(recent, null, 1)); } catch { /* sem disco */ }
@@ -84,8 +85,20 @@ exports.activate = (ctx) => {
   });
   ctx.handle("recent", () => recent.filter((f) => fs.existsSync(f)).map((f) => ({ path: f, name: path.basename(f), dir: path.dirname(f) })));
 
+  // ---------------------------------------------------------------- rascunho: o trabalho aberto fica guardado a cada mudança.
+  // Se a Central fechar, atualizar ou o PC desligar antes de salvar, a tela oferece para recuperar ao abrir de novo.
+  const DRAFT = path.join(ctx.dataDir, "rascunho.json");
+  ctx.handle("draft-save", (text) => { fs.writeFileSync(DRAFT + ".tmp", String(text)); fs.renameSync(DRAFT + ".tmp", DRAFT); return true; });
+  ctx.handle("draft-clear", () => { fs.rmSync(DRAFT, { force: true }); return true; });
+  ctx.handle("draft-load", () => {
+    let d; try { d = JSON.parse(fs.readFileSync(DRAFT, "utf8")); } catch { return null; }
+    return d && d.song && d.song.schema === 1 ? { path: d.path || null, at: d.at, song: d.song } : null;
+  });
+
   // ---------------------------------------------------------------- exportar
-  ctx.handle("export", async ({ bytes, path: file, suggested, ext, meta }) => {
+  ctx.handle("export", async ({ bytes, path: file, suggested, ext, meta, auto }) => {
+    // a IA exportou sem dizer onde: pasta padrão, sem escrever por cima de um arquivo que já existe
+    if (!file && auto) { const n = String(suggested || "musica").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_"); file = freshPath(auto === "efeitos" ? path.join(musicDir(), "efeitos") : musicDir(), n, ext); }
     if (!file) {
       fs.mkdirSync(musicDir(), { recursive: true });
       file = await ctx.host.saveDialog({ title: "Exportar áudio", defaultPath: path.join(musicDir(), suggested || "musica." + ext), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });

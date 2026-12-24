@@ -550,7 +550,7 @@
       const bytes = await encode(buf, format, quality);
       $("#xBar").style.width = "95%";
       const name = (S.song.name || "musica").replace(/[\\/:*?"<>|]/g, "_");
-      const r = await call("export", { bytes, path: path || (dir ? `${dir}\\${name}.${format}` : null), suggested: `${name}.${format}`, ext: format,
+      const r = await call("export", { bytes, path, auto: !path && !!dir, suggested: `${name}.${format}`, ext: format,
         meta: { title: S.song.name || name, sub: what === "loop" ? "Loop do Estúdio" : "Música do Estúdio", duration: buf.duration } });
       closeModal();
       if (r) PS.toast(`Exportado: ${r.name} (${fmt(r.size / 1048576, 1)} MB, ${PS.timeText(buf.duration)})`, "ok", { label: "Mostrar", run: () => call("show-item", r.path) });
@@ -581,7 +581,7 @@
   async function saveProject(as) {
     const r = await call("save-project", { text: JSON.stringify(S.song), path: as ? null : S.path, suggested: (S.song.name || "musica") + ".psom" });
     if (!r) return;
-    S.path = r.path; S.dirty = false;
+    S.path = r.path; S.dirty = false; saveDraft();
     PS.toast("Projeto salvo: " + r.name, "ok");
   }
   async function loadProject(r) {
@@ -594,6 +594,28 @@
   async function leaveOk() {
     if (!S.dirty || !S.song.tracks.some((t) => t.clips.length)) return true;
     return (await confirmBox("Descartar as alterações?", "A música atual tem alterações que não foram salvas.", ["Descartar", "Cancelar"], true)) === 0;
+  }
+
+  // ---------------------------------------------------------------- rascunho automático
+  let draftOf = "";
+  function saveDraft() {
+    if (!S.dirty || !S.song.tracks.some((t) => t.clips.length)) { if (draftOf) { draftOf = ""; piphin.invoke("draft-clear"); } return; }
+    const text = JSON.stringify(S.song);
+    if (text === draftOf) return;
+    draftOf = text;
+    piphin.invoke("draft-save", `{"at":${Date.now()},"path":${JSON.stringify(S.path)},"song":${text}}`);
+  }
+  setInterval(() => { if (S.dirty || draftOf) saveDraft(); }, 10000);
+  window.addEventListener("beforeunload", saveDraft);
+  async function offerDraft() {
+    const d = await call("draft-load").catch(() => null);
+    if (!d) return;
+    const when = new Date(d.at).toLocaleString();
+    const r = await confirmBox("Recuperar o trabalho não salvo?", `${d.song.name || "Música nova"} · ${when}`, ["Recuperar", "Descartar", "Agora não"]);
+    if (r === 1) piphin.invoke("draft-clear");
+    if (r !== 0) return;
+    await loadProject({ project: d.song, path: d.path });
+    S.dirty = true; PS.emit("mix");
   }
 
   // ---------------------------------------------------------------- pedidos da IA
@@ -626,8 +648,7 @@
     make_sound_effect: async (a) => {
       const p = PS.sfx.fromPreset(a.preset, { seed: Date.now() % 1e9, variation: a.variation ?? 30, pitch: a.pitch || 0, length: a.length || 1 });
       const buf = PS.sfx.render(p), name = (PS.sfx.PRESETS[a.preset] || [a.preset])[0];
-      const dir = await call("music-dir");
-      const r = await call("export", { bytes: PS.wav(buf), path: a.path || `${dir}\\efeitos\\${a.preset}-${String(p.seed).slice(-5)}.wav`, ext: "wav",
+      const r = await call("export", { bytes: PS.wav(buf), path: a.path || null, auto: a.path ? false : "efeitos", suggested: `${a.preset}-${String(p.seed).slice(-5)}.wav`, ext: "wav",
         meta: { title: name, sub: "Efeito sonoro", duration: buf.duration, tags: ["efeito"] } });
       if (a.add_to_song) await sfxToSong(buf, name, ((a.start_bar || 1) - 1) * PS.barBeats());
       E.audition(buf);
@@ -660,5 +681,6 @@
     hubLib = !!(feats && feats.library);
     PS.emit("song", {}); PS.emit("select"); PS.emit("beat", 0); PS.emit("loop");
     piphin.invoke("ui-ready");
+    await offerDraft();
   })();
 })();
