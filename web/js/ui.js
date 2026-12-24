@@ -65,7 +65,7 @@
       if (an) { an.getFloatTimeDomainData(data); for (let i = 0; i < data.length; i += 2) peak = Math.max(peak, Math.abs(data[i])); }
       const w = Math.min(1, peak) * 82;
       const grad = g.createLinearGradient(4, 0, 86, 0); grad.addColorStop(0, "#22c55e"); grad.addColorStop(0.75, "#facc15"); grad.addColorStop(1, "#ef4444");
-      g.fillStyle = "#1a1925"; g.fillRect(4, 10, 82, 6);
+      g.fillStyle = "#121223"; g.fillRect(4, 10, 82, 6);
       g.fillStyle = grad; g.fillRect(4, 10, w, 6);
       requestAnimationFrame(draw);
     };
@@ -460,7 +460,7 @@
       <section class="sfx-main"><div class="sfx-wave"><canvas id="sfxCv"></canvas></div>
         <div class="sfx-actions"><button class="btn primary big" data-sx="play"><i class="i i-play"></i>Ouvir</button><button class="btn" data-sx="vary"><i class="i i-dices"></i>Outra variação</button>
           <button class="btn" data-sx="mutate"><i class="i i-shuffle"></i>Mudar um pouco</button><button class="btn" data-sx="random"><i class="i i-wand-sparkles"></i>Surpresa</button>
-          <div class="grow"></div><button class="btn" data-sx="media" ${hubLib ? "" : "hidden"} title="Salva o efeito e ele aparece na Mídia da Central (o Arasaka Braindance usa direto)"><i class="i i-library"></i>Salvar na Mídia</button><button class="btn" data-sx="wav"><i class="i i-download"></i>Salvar WAV</button><button class="btn" data-sx="song"><i class="i i-music-4"></i>Colocar na música</button></div>
+          <div class="grow"></div><button class="btn" data-sx="media" ${hubLib ? "" : "hidden"} title="Salva o efeito e ele aparece na Mídia da Central (o Vídeo usa direto)"><i class="i i-library"></i>Salvar na Mídia</button><button class="btn" data-sx="wav"><i class="i i-download"></i>Salvar WAV</button><button class="btn" data-sx="song"><i class="i i-music-4"></i>Colocar na música</button></div>
         <details class="more" open><summary>Parâmetros</summary><div class="sfx-params" id="sfxParams"></div></details></section>
       <aside class="sfx-side"><h3>Feitos agora</h3><div id="sfxHist"></div><p class="hint">Espaço toca o som. Cada clique em <b>Outra variação</b> sorteia um som novo do mesmo modelo.</p></aside>`;
     renderSfxParams(); drawSfx(); renderSfxHist();
@@ -550,8 +550,8 @@
       const bytes = await encode(buf, format, quality);
       $("#xBar").style.width = "95%";
       const name = (S.song.name || "musica").replace(/[\\/:*?"<>|]/g, "_");
-      const r = await call("export", { bytes, path: path || (dir ? `${dir}\\${name}.${format}` : null), suggested: `${name}.${format}`, ext: format,
-        meta: { title: S.song.name || name, sub: what === "loop" ? "Loop do Arasaka Synth" : "Música do Arasaka Synth", duration: buf.duration } });
+      const r = await call("export", { bytes, path, auto: !path && !!dir, suggested: `${name}.${format}`, ext: format,
+        meta: { title: S.song.name || name, sub: what === "loop" ? "Loop do Estúdio" : "Música do Estúdio", duration: buf.duration } });
       closeModal();
       if (r) PS.toast(`Exportado: ${r.name} (${fmt(r.size / 1048576, 1)} MB, ${PS.timeText(buf.duration)})`, "ok", { label: "Mostrar", run: () => call("show-item", r.path) });
       return r && { ...r, duration: buf.duration };
@@ -581,7 +581,7 @@
   async function saveProject(as) {
     const r = await call("save-project", { text: JSON.stringify(S.song), path: as ? null : S.path, suggested: (S.song.name || "musica") + ".psom" });
     if (!r) return;
-    S.path = r.path; S.dirty = false;
+    S.path = r.path; S.dirty = false; saveDraft();
     PS.toast("Projeto salvo: " + r.name, "ok");
   }
   async function loadProject(r) {
@@ -594,6 +594,28 @@
   async function leaveOk() {
     if (!S.dirty || !S.song.tracks.some((t) => t.clips.length)) return true;
     return (await confirmBox("Descartar as alterações?", "A música atual tem alterações que não foram salvas.", ["Descartar", "Cancelar"], true)) === 0;
+  }
+
+  // ---------------------------------------------------------------- rascunho automático
+  let draftOf = "";
+  function saveDraft() {
+    if (!S.dirty || !S.song.tracks.some((t) => t.clips.length)) { if (draftOf) { draftOf = ""; piphin.invoke("draft-clear"); } return; }
+    const text = JSON.stringify(S.song);
+    if (text === draftOf) return;
+    draftOf = text;
+    piphin.invoke("draft-save", `{"at":${Date.now()},"path":${JSON.stringify(S.path)},"song":${text}}`);
+  }
+  setInterval(() => { if (S.dirty || draftOf) saveDraft(); }, 10000);
+  window.addEventListener("beforeunload", saveDraft);
+  async function offerDraft() {
+    const d = await call("draft-load").catch(() => null);
+    if (!d) return;
+    const when = new Date(d.at).toLocaleString();
+    const r = await confirmBox("Recuperar o trabalho não salvo?", `${d.song.name || "Música nova"} · ${when}`, ["Recuperar", "Descartar", "Agora não"]);
+    if (r === 1) piphin.invoke("draft-clear");
+    if (r !== 0) return;
+    await loadProject({ project: d.song, path: d.path });
+    S.dirty = true; PS.emit("mix");
   }
 
   // ---------------------------------------------------------------- pedidos da IA
@@ -626,8 +648,7 @@
     make_sound_effect: async (a) => {
       const p = PS.sfx.fromPreset(a.preset, { seed: Date.now() % 1e9, variation: a.variation ?? 30, pitch: a.pitch || 0, length: a.length || 1 });
       const buf = PS.sfx.render(p), name = (PS.sfx.PRESETS[a.preset] || [a.preset])[0];
-      const dir = await call("music-dir");
-      const r = await call("export", { bytes: PS.wav(buf), path: a.path || `${dir}\\efeitos\\${a.preset}-${String(p.seed).slice(-5)}.wav`, ext: "wav",
+      const r = await call("export", { bytes: PS.wav(buf), path: a.path || null, auto: a.path ? false : "efeitos", suggested: `${a.preset}-${String(p.seed).slice(-5)}.wav`, ext: "wav",
         meta: { title: name, sub: "Efeito sonoro", duration: buf.duration, tags: ["efeito"] } });
       if (a.add_to_song) await sfxToSong(buf, name, ((a.start_bar || 1) - 1) * PS.barBeats());
       E.audition(buf);
@@ -660,5 +681,6 @@
     hubLib = !!(feats && feats.library);
     PS.emit("song", {}); PS.emit("select"); PS.emit("beat", 0); PS.emit("loop");
     piphin.invoke("ui-ready");
+    await offerDraft();
   })();
 })();

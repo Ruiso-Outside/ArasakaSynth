@@ -5,6 +5,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readJson, writeJson, writeFile } = require("./safe-file");
 
 // Pastas do usuário: no Linux seguem o idioma do sistema (~/Imagens, ~/Músicas...) pelo user-dirs.dirs.
 // Se a pasta em inglês já existe (sistema em inglês ou dados de antes), continua nela.
@@ -29,12 +30,12 @@ exports.activate = (ctx) => {
   const SAMPLES = path.join(ctx.dataDir, "amostras");
   const RECENT_FILE = path.join(ctx.dataDir, "recent.json");
   const PREFS_FILE = path.join(ctx.dataDir, "prefs.json");
-  const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
   let recent = readJson(RECENT_FILE, []);
   const musicDir = () => path.join(userDir("Music"), "Piphin Som");
+  const freshPath = (dir, name, ext) => { let f = path.join(dir, `${name}.${ext}`); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${name} (${i}).${ext}`); return f; };
   const remember = (file) => {
     recent = [file, ...recent.filter((f) => f.toLowerCase() !== file.toLowerCase())].slice(0, 12);
-    try { fs.writeFileSync(RECENT_FILE, JSON.stringify(recent, null, 1)); } catch { /* sem disco */ }
+    try { writeJson(RECENT_FILE, recent, 1); } catch { /* sem disco */ }
   };
   const readAudio = (file) => {
     const st = fs.statSync(file);
@@ -63,29 +64,41 @@ exports.activate = (ctx) => {
   // ---------------------------------------------------------------- projetos
   async function openProject(file) {
     const project = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (!project || project.schema !== 1) throw new Error("Projeto do Arasaka Synth inválido");
+    if (!project || project.schema !== 1) throw new Error("Projeto do Estúdio inválido");
     remember(file);
     return { path: file, name: path.basename(file), project };
   }
   ctx.handle("open-project-dialog", async () => {
-    const list = await ctx.host.openDialog({ title: "Abrir projeto", properties: ["openFile"], filters: [{ name: "Projeto do Arasaka Synth", extensions: ["psom"] }] });
+    const list = await ctx.host.openDialog({ title: "Abrir projeto", properties: ["openFile"], filters: [{ name: "Projeto do Estúdio", extensions: ["psom"] }] });
     return list && list[0] ? openProject(list[0]) : null;
   });
   ctx.handle("open-project", (file) => openProject(String(file)));
   ctx.handle("save-project", async ({ text, path: file, suggested }) => {
     if (!file) {
       fs.mkdirSync(musicDir(), { recursive: true });
-      file = await ctx.host.saveDialog({ title: "Salvar projeto", defaultPath: path.join(musicDir(), suggested || "musica.psom"), filters: [{ name: "Projeto do Arasaka Synth", extensions: ["psom"] }] });
+      file = await ctx.host.saveDialog({ title: "Salvar projeto", defaultPath: path.join(musicDir(), suggested || "musica.psom"), filters: [{ name: "Projeto do Estúdio", extensions: ["psom"] }] });
       if (!file) return null;
     }
-    fs.writeFileSync(file, text);
+    writeFile(file, text);
     remember(file);
     return { path: file, name: path.basename(file) };
   });
   ctx.handle("recent", () => recent.filter((f) => fs.existsSync(f)).map((f) => ({ path: f, name: path.basename(f), dir: path.dirname(f) })));
 
+  // ---------------------------------------------------------------- rascunho: o trabalho aberto fica guardado a cada mudança.
+  // Se a Central fechar, atualizar ou o PC desligar antes de salvar, a tela oferece para recuperar ao abrir de novo.
+  const DRAFT = path.join(ctx.dataDir, "rascunho.json");
+  ctx.handle("draft-save", (text) => { fs.writeFileSync(DRAFT + ".tmp", String(text)); fs.renameSync(DRAFT + ".tmp", DRAFT); return true; });
+  ctx.handle("draft-clear", () => { fs.rmSync(DRAFT, { force: true }); return true; });
+  ctx.handle("draft-load", () => {
+    let d; try { d = JSON.parse(fs.readFileSync(DRAFT, "utf8")); } catch { return null; }
+    return d && d.song && d.song.schema === 1 ? { path: d.path || null, at: d.at, song: d.song } : null;
+  });
+
   // ---------------------------------------------------------------- exportar
-  ctx.handle("export", async ({ bytes, path: file, suggested, ext, meta }) => {
+  ctx.handle("export", async ({ bytes, path: file, suggested, ext, meta, auto }) => {
+    // a IA exportou sem dizer onde: pasta padrão, sem escrever por cima de um arquivo que já existe
+    if (!file && auto) { const n = String(suggested || "musica").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_"); file = freshPath(auto === "efeitos" ? path.join(musicDir(), "efeitos") : musicDir(), n, ext); }
     if (!file) {
       fs.mkdirSync(musicDir(), { recursive: true });
       file = await ctx.host.saveDialog({ title: "Exportar áudio", defaultPath: path.join(musicDir(), suggested || "musica." + ext), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
@@ -103,12 +116,12 @@ exports.activate = (ctx) => {
   const lib = ctx.host.library || null;
   const toLibrary = (r, meta) => {
     if (!lib || !r || !meta) return;
-    lib.add({ path: r.path, kind: "audio", title: String(meta.title || path.basename(r.path).replace(/\.[^.]+$/, "")), sub: meta.sub || "Feito no Arasaka Synth",
+    lib.add({ path: r.path, kind: "audio", title: String(meta.title || path.basename(r.path).replace(/\.[^.]+$/, "")), sub: meta.sub || "Feito no Estúdio",
       duration: meta.duration, tags: meta.tags }).catch((e) => ctx.log("mídia", e));
   };
   ctx.handle("hub-features", () => ({ library: !!lib }));
   ctx.handle("library-pick", async () => {
-    if (!lib) throw new Error("Atualize a Arasaka Central para usar a Mídia");
+    if (!lib) throw new Error("Atualize a Central para usar a Mídia");
     const items = await lib.pick({ kinds: ["audio"], multi: true, title: "Importar da Mídia" });
     return items.map((it) => readAudio(it.path));
   });
@@ -138,7 +151,7 @@ exports.activate = (ctx) => {
   ctx.handle("music-dir", () => musicDir());
   ctx.handle("prefs", (patch) => {
     let prefs = readJson(PREFS_FILE, {});
-    if (patch) { prefs = { ...prefs, ...patch }; fs.writeFileSync(PREFS_FILE, JSON.stringify(prefs, null, 1)); }
+    if (patch) { prefs = { ...prefs, ...patch }; writeJson(PREFS_FILE, prefs, 1); }
     return prefs;
   });
 
@@ -147,16 +160,16 @@ exports.activate = (ctx) => {
   const readyWaiters = [], pending = new Map();
   let aiSeq = 0;
   ctx.handle("ui-ready", () => { uiReady = true; readyWaiters.splice(0).forEach((f) => f()); return true; });
-  ctx.handle("ui-unload", () => { uiReady = false; for (const p of pending.values()) p.reject(new Error("A tela do Arasaka Synth foi fechada")); pending.clear(); return true; });
+  ctx.handle("ui-unload", () => { uiReady = false; for (const p of pending.values()) p.reject(new Error("A tela do Estúdio foi fechada")); pending.clear(); return true; });
   ctx.handle("ai-reply", (id, ok, data) => { const p = pending.get(id); if (p) { pending.delete(id); ok ? p.resolve(data) : p.reject(new Error(data)); } return true; });
   async function toUi(name, args, timeout = 180000) {
     if (!uiReady) {
       await ctx.host.focus().catch(() => {});
-      await new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error("A tela do Arasaka Synth não abriu")), 20000); readyWaiters.push(() => { clearTimeout(t); resolve(); }); });
+      await new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error("A tela do Estúdio não abriu")), 20000); readyWaiters.push(() => { clearTimeout(t); resolve(); }); });
     }
     const id = ++aiSeq;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { pending.delete(id); reject(new Error("O Arasaka Synth não respondeu")); }, timeout);
+      const t = setTimeout(() => { pending.delete(id); reject(new Error("O Estúdio não respondeu")); }, timeout);
       pending.set(id, { resolve: (v) => { clearTimeout(t); resolve(v); }, reject: (e) => { clearTimeout(t); reject(e); } });
       ctx.emit("ai-call", { id, name, args: args || {} });
     });
@@ -171,7 +184,7 @@ exports.activate = (ctx) => {
   ctx.handle("tool:export_audio", async (args = {}) => {
     const format = ["wav", "mp3", "m4a", "ogg"].includes(args.format) ? args.format : "mp3";
     const r = await toUi("export_audio", { format, quality: args.quality, path: args.path || null, dir: musicDir(), what: args.what }, 30 * 60 * 1000);
-    ctx.host.notify("Arasaka Synth", "A IA exportou o áudio: " + r.path).catch(() => {});
+    ctx.host.notify("Estúdio", "A IA exportou o áudio: " + r.path).catch(() => {});
     return r;
   });
 };
